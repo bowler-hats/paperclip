@@ -1,4 +1,4 @@
-# Simulator checks and workflow lint, on every push to main and on every pull request (Renovate).
+# Simulator checks and workflow lint, on every push to the default branch and on every pull request; the job `check` gathers them.
 name: Tests
 on:
   push:
@@ -47,3 +47,23 @@ jobs:
         run: pipx run --spec actionlint-py==1.7.12.25 actionlint .github/workflows/*.yml
       - name: zizmor
         run: pipx run zizmor==1.32.0 --offline .github/workflows/
+  check:
+    # Single check that the organization's ruleset will require: green only when every job above
+    # succeeded. if: always() runs it even when a job above failed or was cancelled, so that it fails
+    # instead of being skipped (GitHub counts a skipped required check as passed).
+    # Add every new job of this workflow to needs.
+    name: check
+    if: always()
+    needs: [simulator, lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" != success ]; then echo "a job did not succeed: $r" >&2; exit 1; fi
+          done
