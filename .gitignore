@@ -7,3 +7,4 @@ dev/outils/
 .env
 .env.*
 !.env.example
+bot/paperclip.user.js

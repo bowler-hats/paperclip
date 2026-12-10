@@ -1,14 +1,18 @@
-// Builds the userscript (bot/paperclip.user.js) from bot/core.js: one source for the simulator and
-// the browser. Usage: node bot/build.js [--check]   (--check: exit 1 if the built file is out of date)
+// Builds the userscript (bot/paperclip.user.js, not tracked by git) from bot/core.js: one source for the
+// simulator and the browser. Its version is the one CHANGELOG.md opens on (`## vX.Y.Z (date)`, computed by
+// changie), 0.0.0 before the first one. The CI builds it for the smoke test, and the release workflow
+// attaches it to each GitHub release. Usage: node bot/build.js
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
 const core = fs.readFileSync(path.join(__dirname, 'core.js'), 'utf8');
-const version = JSON.parse(fs.readFileSync(path.join(__dirname, 'version.json'), 'utf8')).version;
+const changelog = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf8');
+const found = changelog.match(/^## v(\d+\.\d+\.\d+) \(\d{4}-\d{2}-\d{2}\)\s*$/m);
+const version = found ? found[1] : '0.0.0';
 const header = `// ==UserScript==
 // @name         paperclip — Universal Paperclips bot
-// @namespace    https://github.com/actarus314/paperclip
+// @namespace    https://github.com/bowler-hats/paperclip
 // @version      ${version}
 // @description  Plays Universal Paperclips from the game's own formulas. Alt+P starts or stops it.
 // @match        https://www.decisionproblem.com/paperclips/index2.html
@@ -16,8 +20,8 @@ const header = `// ==UserScript==
 // @grant        none
 // @run-at       document-idle
 // @license      MIT
-// @downloadURL  https://raw.githubusercontent.com/actarus314/paperclip/main/bot/paperclip.user.js
-// @updateURL    https://raw.githubusercontent.com/actarus314/paperclip/main/bot/paperclip.user.js
+// @downloadURL  https://github.com/bowler-hats/paperclip/releases/latest/download/paperclip.user.js
+// @updateURL    https://github.com/bowler-hats/paperclip/releases/latest/download/paperclip.user.js
 // ==/UserScript==
 // Built by bot/build.js from bot/core.js — edit core.js, not this file.
 `;
@@ -40,11 +44,5 @@ const starter = `
 `;
 const out = header + starter;
 const file = path.join(__dirname, 'paperclip.user.js');
-if (process.argv.includes('--check')) {
-  const cur = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  if (cur !== out) { console.error('bot/paperclip.user.js is out of date: run node bot/build.js'); process.exit(1); }
-  console.log('bot/paperclip.user.js up to date');
-} else {
-  fs.writeFileSync(file, out);
-  console.log(`built bot/paperclip.user.js ${version} (${out.length} bytes)`);
-}
+fs.writeFileSync(file, out);
+console.log(`built bot/paperclip.user.js ${version} (${out.length} bytes)`);
