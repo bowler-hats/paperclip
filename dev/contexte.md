@@ -2,7 +2,7 @@
 
 *Maintainer's working notes, in French (knowledge, decisions, state, pitfalls). The open items are in `dev/AVANCEMENT.md`.*
 
-Bot de conseil et de clics automatiques pour Universal Paperclips (Frank Lantz, https://www.decisionproblem.com/paperclips/index2.html), pour Romain. Mis à jour le 01/12/2026, avant la première étiquette.
+Bot de conseil et de clics automatiques pour Universal Paperclips (Frank Lantz, https://www.decisionproblem.com/paperclips/index2.html), pour Romain. Mis à jour le 10/12/2026.
 
 ## Savoir
 
@@ -24,12 +24,13 @@ Bot de conseil et de clics automatiques pour Universal Paperclips (Frank Lantz, 
 - 01/12/2026, Romain : Claude Code (mode projet par coordinateur) lit les skills de claude.ai mais pas la mémoire du compte ni les conversations ; tout ce dont le projet a besoin vit dans le dépôt, la mémoire du projet ou les machines de Romain. Les mesures brutes et les instantanés sont versés dans `dev/mesures/`.
 - 01/12/2026, Romain : Claude Code reste sur le Mac (M1 Pro, 10 cœurs) ; seuls des calculs précis et ciblés partent sur le NUC (i9-13900K, 24 cœurs, 32 fils, 62 Go) par SSH, dans des conteneurs Docker éphémères, sans rien installer côté Claude sur le NUC ni y mettre d'identifiant GitHub. Le portable, bruyant et en veille sous charge longue, ne fait que les calculs courts. Mise en route : lot N1.
 - 01/12/2026, Claude : étalon fixe de la qualité du pilote = nombre de ticks de jeu jusqu'à la fin, mesuré à graine fixe dans le simulateur, compté séparément avec et sans triche.
+- 10/12/2026, mainteneur (règles communes de l'organisation, plan de pose 0.2) : toute modification passe par une PR fusionnée par squash ; une session fusionne elle-même au vert de `check` et après relecture neuve, sauf une PR sensible (capacité ajoutée : droit d'écriture, secret, environnement…), qui attend le mot du mainteneur la nommant. Règle écrite dans `CLAUDE.md`.
 
 ## État
 
 - Simulateur : ≈ 190× le temps réel en phases 1-2, bien moins dans l'espace (animation des batailles) ; hasard à graine fixe ; parité exacte avec jsdom (274 variables, 139 textes affichés, 300 s, conduite par les boutons). Instantanés de partie par la sauvegarde du jeu (`sim/snapshot.js`), fidèles à quelques compteurs près.
 - Bot (`bot/core.js`, script utilisateur `bot/paperclip.user.js` construit par `bot/build.js`, Alt+P) : finit la partie sans triche, 30 actions/s : 4:11 (graine 2), 4:43 (graine 1) ; marclitchfield 6:09. Panneau et mode Conseil : pas encore (PC-25). Jamais essayé dans un vrai navigateur (PC-27).
-- Intégration continue : parité, script à jour, essai du bot 30 min ; veille hebdomadaire du jeu en ligne.
+- Intégration continue : parité, script à jour, essai du bot 30 min, actionlint et zizmor ; le job `check` réussit seulement si tous les autres jobs de `tests.yml` ont réussi (le contrôle que le ruleset de l'organisation exigera) ; veille hebdomadaire du jeu en ligne.
 
 ## Pièges
 
