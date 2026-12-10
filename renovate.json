@@ -6,7 +6,7 @@
   "minimumReleaseAge": "3 days",
   "packageRules": [
     {
-      "description": "This repository merged no update by itself before the shared preset (a session merged each one at green): none merges by itself here either, lock file maintenance included (npm in sim/ does not hold the 3-day delay yet, backlog PC-37).",
+      "description": "This repository merged no update by itself before the shared preset (a session merged each one at green): none merges by itself here either, lock file maintenance included.",
       "matchUpdateTypes": [
         "major",
         "minor",
