@@ -1,22 +1,22 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended",
-    "helpers:pinGitHubActionDigests"
+    "github>bowler-hats/.github:renovate-config"
   ],
   "minimumReleaseAge": "3 days",
-  "lockFileMaintenance": {
-    "enabled": true,
-    "minimumReleaseAge": null
-  },
-  "internalChecksFilter": "strict",
   "packageRules": [
     {
-      "description": "GitHub Actions: one grouped pull request.",
-      "matchManagers": [
-        "github-actions"
+      "description": "This repository merged no update by itself before the shared preset (a session merged each one at green): none merges by itself here either, lock file maintenance included (npm in sim/ does not hold the 3-day delay yet, backlog PC-37).",
+      "matchUpdateTypes": [
+        "major",
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest",
+        "lockFileMaintenance"
       ],
-      "groupName": "GitHub Actions"
+      "automerge": false
     }
   ]
 }
