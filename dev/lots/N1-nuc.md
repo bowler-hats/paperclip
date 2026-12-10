@@ -2,7 +2,7 @@
 
 *Maintainer's working notes, in French: work order of lot N1 (long computations sent to the maintainer's server, Claude Code staying on the laptop).*
 
-Registre : PC-28. Décision de Romain (01/12/2026, remplace celle du matin) : Claude Code reste sur le Mac ; le NUC ne reçoit que des calculs précis et ciblés, par SSH, sans rien installer côté Claude sur le NUC. Raison : 24 cœurs contre 10, et le portable sous charge longue est bruyant et se met en veille ; garder Claude Code sur le poste habituel.
+Registre : PC-28. Décision du mainteneur (01/12/2026, remplace celle du matin) : Claude Code reste sur le Mac ; le NUC ne reçoit que des calculs précis et ciblés, par SSH, sans rien installer côté Claude sur le NUC. Raison : 24 cœurs contre 10, et le portable sous charge longue est bruyant et se met en veille ; garder Claude Code sur le poste habituel.
 
 ## Principe
 
@@ -12,7 +12,7 @@ Registre : PC-28. Décision de Romain (01/12/2026, remplace celle du matin) : Cl
 - Le nom de l'hôte SSH et le dossier de calcul n'entrent pas dans le dépôt public : deux variables d'environnement de la session, `PAPERCLIP_CALC_HOST` (alias de `~/.ssh/config`) et `PAPERCLIP_CALC_DIR` (chemin absolu sur le NUC, hors de tout dépôt).
 - Durcissement des conteneurs (le groupe `docker` vaut root sur le NUC ; mêmes règles que la skill `docker-compose-security`) : `--network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --memory <plafond>`, utilisateur non root.
 
-## Prérequis (Romain, une fois)
+## Prérequis (mainteneur, une fois)
 
 1. **Mac** : dépôt cloné dans un dossier de ton choix ; Node 26 (déjà présent : v26.13.1) ; gitleaks (`brew install gitleaks` : sans lui, le hook du dépôt refuse tout commit) ; poussée par un jeton à grain fin limité à `bowler-hats/paperclip` (droits Contents et Pull requests en écriture, pour pousser la branche, ouvrir et fusionner la PR, date d'expiration), hors du dépôt.
 2. **Claude Desktop** : Réglages › Code, activer « Let your phone and claude.ai start sessions here » et ajouter le dossier du dépôt (Claude Code ≥ 2.1.302). Le Mac doit rester allumé, application ouverte, pendant que le fil travaille ; les calculs du NUC, eux, continuent sans lui.
@@ -21,7 +21,7 @@ Registre : PC-28. Décision de Romain (01/12/2026, remplace celle du matin) : Cl
 
 ## Travail (Claude, dans le fil local du Mac)
 
-1. Reprise selon passation : `CLAUDE.md`, contexte, registre ; outils à jour (`passation.sh --references` puis `--maj-outils`) ; hooks armés (`core.hooksPath`, réglage local). Vérifier que les skills `passation`, `document-versionne` et `interface-outil` sont lisibles dans ce fil ; sinon le dire à Romain avant d'aller plus loin.
+1. Reprise selon passation : `CLAUDE.md`, contexte, registre ; outils à jour (`passation.sh --references` puis `--maj-outils`) ; hooks armés (`core.hooksPath`, réglage local). Vérifier que les skills `passation`, `document-versionne` et `interface-outil` sont lisibles dans ce fil ; sinon le dire au mainteneur avant d'aller plus loin.
 2. `game/fetch.sh`, puis `cd sim && npm ci && npm run parity` sur le Mac (calcul court) : parité identique exigée. Sur macOS, `sha256sum` peut manquer : si `fetch.sh` sort en 2 alors que rien n'a changé en ligne, comparer avec `shasum -a 256 -c checksums.sha256` et rendre `fetch.sh` portable.
 3. Écrire `tools/remote.sh` (en anglais, dépôt public). Hôte et dossier lus dans `PAPERCLIP_CALC_HOST` et `PAPERCLIP_CALC_DIR`, refus clair si l'un manque.
    - `push` : rsync de `sim/`, `bot/`, `game/` vers `$PAPERCLIP_CALC_DIR`, sans `node_modules` ni `out/` ; options simples (`-a --delete --exclude`), le rsync de macOS pouvant être `openrsync` ; jamais `--delete` sur `out/`.
@@ -37,4 +37,4 @@ Registre : PC-28. Décision de Romain (01/12/2026, remplace celle du matin) : Cl
 
 - Parité identique sur le Mac ; `tools/remote.sh` essayé ; banc du NUC consigné ; recherche de réglages lancée et son premier résultat consigné, ou son échec expliqué.
 - Le NUC n'a reçu que du code de calcul et n'a gardé que des résultats ; aucun identifiant ni nom d'hôte dans le dépôt.
-- Aucune connaissance hors du dépôt n'a servi (les identifiants de Romain mis à part) : tout fait appris en route est versé dans `dev/`.
+- Aucune connaissance hors du dépôt n'a servi (les identifiants du mainteneur mis à part) : tout fait appris en route est versé dans `dev/`.
