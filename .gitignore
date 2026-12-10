@@ -3,3 +3,7 @@ game/*.html
 game/*.js
 sim/best-*.json
 dev/outils/
+.DS_Store
+.env
+.env.*
+!.env.example

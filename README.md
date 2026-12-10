@@ -7,3 +7,5 @@ An advisor and auto-clicker bot for [Universal Paperclips](https://www.decisionp
 - `dev/`: the maintainer's working notes (context, open items), in French.
 
 Universal Paperclips belongs to Frank Lantz; it is neither copied into this repository nor covered by its license. The code of this repository is under the MIT license (`LICENSE`).
+
+Security problems: see the organization's [security policy](https://github.com/bowler-hats/.github/blob/main/SECURITY.md). Contributions: see the organization's [contribution note](https://github.com/bowler-hats/.github/blob/main/CONTRIBUTING.md).

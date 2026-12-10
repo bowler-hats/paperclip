@@ -1,0 +1,63 @@
+# Check of this repository (pattern: the organization's starter kit, `kit/template/.github/workflows/check.yml` of
+# bowler-hats/.github). Its `check` job, the one the organization's rulesets require, passes only when every job it
+# needs passed: `common`, the organization's common check (gitleaks on the whole history, actionlint, zizmor), and
+# `version`, the version the pull request carries, computed by changie (tools/pret.sh writes it), both called at a pinned
+# commit that Renovate advances; and `simulator`, this repository's own checks. `check` always runs (`always()`) and
+# fails when a job it needs failed, was skipped or was cancelled: a skipped required check would count as passed.
+# Read-only token; no secret.
+name: check
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  common:
+    uses: bowler-hats/.github/.github/workflows/common-check.yml@2ff8c34be34380fa53a81b50a1a45c88465cec3a # v0.2.1
+    permissions:
+      contents: read
+  version:
+    uses: bowler-hats/.github/.github/workflows/version-check.yml@2ff8c34be34380fa53a81b50a1a45c88465cec3a # v0.2.1
+    permissions:
+      contents: read
+  simulator:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # The game is not in the repository: download it and check it is the studied version
+      - name: Fetch the game
+        run: game/fetch.sh
+      - name: Install
+        working-directory: sim
+        run: npm ci --ignore-scripts
+      # Same seed, same driving, fake page against jsdom: game variables and displayed text identical
+      - name: Parity with jsdom
+        working-directory: sim
+        run: node parity.js 300 7
+      # The userscript is built from bot/core.js and must be up to date
+      - name: Userscript up to date
+        run: node bot/build.js --check
+      # The built userscript plays 30 game minutes without error and makes progress
+      - name: Bot smoke test
+        working-directory: sim
+        run: node smoke.js
+  check:
+    needs: [common, version, simulator]
+    if: ${{ always() }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Every job it needs passed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq -e 'length > 0 and all(. == "success")' <<<"$RESULTS"
