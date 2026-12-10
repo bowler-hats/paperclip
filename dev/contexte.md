@@ -30,7 +30,7 @@ Bot de conseil et de clics automatiques pour Universal Paperclips (Frank Lantz, 
 
 - Simulateur : ≈ 190× le temps réel en phases 1-2, bien moins dans l'espace (animation des batailles) ; hasard à graine fixe ; parité exacte avec jsdom (274 variables, 139 textes affichés, 300 s, conduite par les boutons). Instantanés de partie par la sauvegarde du jeu (`sim/snapshot.js`), fidèles à quelques compteurs près.
 - Bot (`bot/core.js`, script utilisateur `bot/paperclip.user.js` construit par `bot/build.js`, Alt+P) : finit la partie sans triche, 30 actions/s : 4:11 (graine 2), 4:43 (graine 1) ; marclitchfield 6:09. Panneau et mode Conseil : pas encore (PC-25). Jamais essayé dans un vrai navigateur (PC-27).
-- Intégration continue : parité, script à jour, essai du bot 30 min, actionlint et zizmor ; le job `check` réussit seulement si tous les autres jobs de `tests.yml` ont réussi (le contrôle que le ruleset de l'organisation exigera) ; veille hebdomadaire du jeu en ligne.
+- Intégration continue : parité, script à jour, essai du bot 30 min, actionlint et zizmor ; le job `check` réussit seulement si tous les autres jobs de `tests.yml` ont réussi (le contrôle que le ruleset de l'organisation exigera) ; veille hebdomadaire du jeu en ligne (`watch.yml`), en deux jobs : `watch` lance `game/fetch.sh` sans droit d'écriture, `issue` ouvre le ticket avec le seul droit `issues: write` et n'exécute aucun code du dépôt.
 
 ## Pièges
 
