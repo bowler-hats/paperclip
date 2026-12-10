@@ -1,3 +1,0 @@
-kind: Feature
-body: The userscript is published as a file of each GitHub release, at the version changie computes, instead of being committed with a number set by hand. Its install and update addresses point to the latest release of this repository, under the organization.
-time: 2026-12-10T14:52:23.828157356Z
