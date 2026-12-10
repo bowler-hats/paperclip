@@ -2,6 +2,8 @@
 # (game/checksums.sha256). A change opens one issue labelled "game-changed" (none while one is open):
 # the bot and the simulator must then be checked against the new code. The game has not changed
 # since 03/02/2018 (Last-Modified of main.js), hence a weekly pace.
+# Two jobs: "watch" runs the repository's script with read-only rights; "issue" holds the only
+# write permission and runs no code from the repository, only inline commands.
 name: Game watch
 on:
   schedule:
@@ -15,7 +17,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      issues: write
+    outputs:
+      code: ${{ steps.compare.outputs.code }}
+      report: ${{ steps.compare.outputs.report }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,11 +34,27 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           # 0: identical; 2: changed; anything else: the site could not be read (the job fails, no issue)
           if [ "$code" -ne 0 ] && [ "$code" -ne 2 ]; then exit 1; fi
+          if [ "$code" -eq 2 ]; then
+            eof="EOF_$(openssl rand -hex 16)"
+            {
+              echo "report<<$eof"
+              (cd game && sha256sum -c checksums.sha256 2>&1 || true)
+              echo "$eof"
+            } >> "$GITHUB_OUTPUT"
+          fi
+  issue:
+    needs: watch
+    if: needs.watch.outputs.code == '2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
       - name: Open an issue when the game changed
-        if: steps.compare.outputs.code == '2'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          REPORT: ${{ needs.watch.outputs.report }}
         run: |
           open=$(gh issue list -R "$REPO" --label game-changed --state open --json number --jq length)
           if [ "$open" -gt 0 ]; then echo "an issue is already open"; exit 0; fi
@@ -43,7 +63,7 @@ jobs:
             echo "The online game differs from the version studied by this repository (\`game/checksums.sha256\`)."
             echo
             echo '```'
-            (cd game && sha256sum -c checksums.sha256 2>&1 || true)
+            printf '%s\n' "$REPORT"
             echo '```'
             echo
             echo "Check the simulator (\`npm run parity\`) and the bot against the new code, then update the checksums."
