@@ -11,7 +11,7 @@ Seule liste de ce qui reste à faire, à vérifier, à décider ou à surveiller
 | `CLAUDE.md` | source : ce qu'est le dépôt, marche de reprise, règles de PR et de fusion |
 | `README.md`, `LICENSE` | source : présentation publique (avec les liens du kit vers la politique de sécurité et la note de contribution de l'organisation), licence MIT |
 | `.gitignore` | source : le jeu, `node_modules/`, les fichiers `.env` et les outils de passation hors du dépôt |
-| `renovate.json` | source : réglages de Renovate (préréglage commun de l'organisation ; seul `minimumReleaseAge` y est répété, pour la garde) |
+| `renovate.json` | source : réglages de Renovate (préréglage commun de l'organisation, dont le délai de 3 jours) |
 | `.npmrc`, `sim/.npmrc` | source : réglages de npm du kit commun (délai de 3 jours, aucun script d'installation, rien depuis git ou une adresse) ; celui de `sim/` est celui que lisent `npm ci` et le rafraîchissement du verrou de Renovate dans `sim/` |
 | `.changie.yaml`, `.changes/`, `CHANGELOG.md` | source : versions calculées par changie (un fragment par PR qui livre) |
 | `tools/` | source : `changie.sh` (changie épinglé), `pret.sh` (PR prête, version, fusion) et `pret.conf` (chemins non livrés, contrôles attendus), copies du kit commun |

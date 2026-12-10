@@ -3,7 +3,6 @@
   "extends": [
     "github>bowler-hats/.github:renovate-config"
   ],
-  "minimumReleaseAge": "3 days",
   "packageRules": [
     {
       "description": "This repository merged no update by itself before the shared preset (a session merged each one at green): none merges by itself here either, lock file maintenance included.",
