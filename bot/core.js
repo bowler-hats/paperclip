@@ -1,4 +1,4 @@
-// paperclip bot — core. Runs in the game page (userscript) or in the simulator (sim/run-bot.js).
+// paperclip bot — core. Runs in the game page (userscript) or in the simulator (sim/run-bot.js). [check job proof: userscript left stale on purpose]
 // It reads the game's global variables and clicks the game's buttons; it never writes a game
 // variable, except through the game's own cheat functions when a cheat is enabled (none by default).
 // Every decision is computed from the game's formulas (see dev/contexte.md and the comments below),
