@@ -31,7 +31,7 @@ jobs:
           retention-days: 1
   version:
     needs: userscript
-    uses: bowler-hats/.github/.github/workflows/version.yml@2ff8c34be34380fa53a81b50a1a45c88465cec3a # v0.2.1
+    uses: bowler-hats/.github/.github/workflows/version.yml@999dac4f80e2d0ae9632d05860a1e3b66294a24e # v0.6.4
     with:
       assets: userscript
     permissions:
