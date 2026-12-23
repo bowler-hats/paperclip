@@ -10,13 +10,19 @@
 #      (a fragment in .changes/unreleased is then required);
 #   4. pushes (only when the head changed) and marks the pull request ready;
 #   5. when this run marked it ready: reruns the guard's judge that did not pass while it was a draft;
-#   6. waits for the required checks and every other check of that head, then squash-merges it through the API at that
-#      exact head. A failed check, or the guard's `verrou` waiting for the owner, turns the pull request back into a
-#      draft, so that it does not hold the queue.
-# A sensitive pull request stops at step 6 on `verrou` (exit 3): show the owner the guard's summary and the approval
-# link of the pull request at its head; post the signed line the owner sends back, unchanged (or let the owner comment
-# `Owner-approval: <head sha>` on GitHub), rerun `verrou` once the guard's run is finished, and run this script again
-# (the head stays the same).
+#   6. waits for the required checks and every other check of that head (the latest run of each), then squash-merges
+#      it through the API at that exact head, the pull request's body as commit message. In a public repository, the
+#      final title and body are first checked against the organization's private-names list (no entry may appear). A failed check, or the
+#      guard's `verrou` waiting for the owner, turns the pull request back into a draft, so that it does not hold the
+#      queue.
+# Before step 1 and again before the merge, the pull request's body (the commit message of the merge) is checked: a
+# `Registre:` block, when there is one, is well formed, and a pull request that changes a delivered path has one: its
+# lines close the backlog lines, here or in the repository that keeps the backlog (`passation.sh --fermer` there).
+# A sensitive pull request stops at step 6 on `verrou` (exit 3), after posting on it, once, a comment with the approval
+# link of the pull request at its head (the `page` of garde/approvers.json on the default branch of PRET_GARDE; no
+# approval line in it; not posted again when a comment already holds that exact link): show the owner the guard's
+# summary and that link; post the signed line the owner sends back, unchanged (there is no typed fallback), rerun
+# `verrou` once the guard's run is finished, and run this script again (the head stays the same).
 #
 # Usage: tools/pret.sh [pull request number]        (default: the open pull request of the current branch)
 # Settings, from tools/pret.conf (bash), the environment winning:
@@ -24,14 +30,28 @@
 #   PRET_REQUIRED  check runs that must be present and passed ("check garde juge verrou")
 #   PRET_WAIT      seconds between two polls (30)      PRET_TIMEOUT  seconds before giving up on a wait (3600)
 #   PRET_REPO      owner/name, when the remote URL does not tell it
+#   PRET_GARDE     owner/name of the repository that holds the guard and its approvers.json ("bowler-hats/.github")
 #   CHANGIE        changie command (tools/changie.sh, a pinned changie, when present)
+# Language: in a public repository, a pull request a person opened must carry the form of its body, checked before
+# step 1 and again before the merge: four English lines that are not empty, `What:`, `Why:`, `Unchanged:` and `Risk:`,
+# then a section `## Détail (français)` that holds the detail and the handover blocks. The line
+# `Language case: francophone` alone in CLAUDE.md (a public product for a French-speaking public, all in French) turns
+# this off; `Language case: international`, or no such line, keeps it.
 # Needs git, gh (REST calls only: `gh api`), jq, and changie when a delivered path changes.
-# Exit codes: 0 merged; 1 error; 2 usage; 3 waiting for the owner's approval (sensitive pull request); 4 a check failed;
+# Private names: in a public repository, the title and the body are read just before the merge and compared with
+# private-names.txt, read from the default branch of every clone of the owner's repository that tracks it, next to
+# this one: the clones whose last fetch has the file are fetched first; when none has it, every other clone of the
+# owner is fetched, then looked at again. Entries are numbered from 1 across the lists, folders in name order (byte
+# order), as the garde plugin's hook numbers them. A plain entry ignores case (Unicode folding: `ß` matches `ss`), an
+# entry starting with `=` keeps it (spaces after `=` dropped), always as a whole word; `#` starts a comment. A match,
+# or no list for a public repository, stops the merge (exit 1) and names the entry number, never the name.
+# PRET_NAMES (a file) replaces the lookup in the tests only, with PRET_TEST=1; otherwise it is ignored.
+# Exit codes: 0 merged; 1 error (a malformed or missing `Registre:` block, a body without its form, or a private name, included); 2 usage; 3 waiting for the owner's approval (sensitive pull request); 4 a check failed;
 # 5 still waiting (another ready pull request, checks pending; the pull request stays as it is): run it again later.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-settings="NOT_DELIVERED PRET_REQUIRED PRET_WAIT PRET_TIMEOUT PRET_REPO PRET_SETTLE CHANGIE"
+settings="NOT_DELIVERED PRET_REQUIRED PRET_WAIT PRET_TIMEOUT PRET_REPO PRET_SETTLE PRET_GARDE CHANGIE"
 for k in $settings; do if [ -n "${!k+x}" ]; then printf -v "env_$k" '%s' "${!k}"; fi; done
 # shellcheck source=/dev/null
 if [ -f "$here/pret.conf" ]; then . "$here/pret.conf"; fi
@@ -41,6 +61,7 @@ PRET_REQUIRED=${PRET_REQUIRED-check garde juge verrou}
 PRET_WAIT=${PRET_WAIT:-30}
 PRET_TIMEOUT=${PRET_TIMEOUT:-3600}
 PRET_SETTLE=${PRET_SETTLE:-5}
+PRET_GARDE=${PRET_GARDE:-bowler-hats/.github}
 if [ -z "${CHANGIE:-}" ]; then
   if [ -x "$here/changie.sh" ]; then CHANGIE=$here/changie.sh; else CHANGIE=changie; fi
 fi
@@ -77,6 +98,105 @@ base=$(jq -r .base.ref <<<"$info")
 title=$(jq -r .title <<<"$info")
 
 delivered() { grep -Ev "$NOT_DELIVERED" || true; }
+
+# The `Registre:` block of a body, one grammar with passation.sh: the line "Registre:" alone, then one
+# line per backlog line or lot, "- <ID> : <verdict>[ <detail>]": the id letters, digits, ".", "_" and "-" (a letter or digit first), the verdict close, ouverte
+# or inchangée (in English: closed, opened or open, unchanged or updated), an optional detail after a space ("— "
+# advised). In a public repository, no detail: the block stays public, ids only, without private prose (owner's decision
+# of 18/12/2026, closing lines from another repository). "Registre: none" (or aucun, aucune, rien; a final period
+# allowed) says that no line changes, for a pull request that delivers nothing. Prints the ids it closes; fails with the
+# reason on a malformed block, on an id named twice, or on a missing block (or "none") when $2 is "delivers".
+registre_ids() {
+  local body=$1 need=$2 line in=0 seen=0 ids="" named="" id verdict detail vis=""
+  while IFS= read -r line; do
+    line=${line%"${line##*[![:space:]]}"}
+    if [ $in -eq 0 ]; then
+      case "$line" in
+        Registre:) in=1 ;;
+        Registre:*)
+          if [[ ${line#Registre:} =~ ^\ +(none|aucun|aucune|rien)\.?$ ]]; then
+            [ "$need" = delivers ] && { say "a pull request that changes a delivered path closes or updates at least one backlog line: '$line' is for one that delivers nothing"; return 1; }
+            return 0
+          fi
+          say "the line 'Registre:' must stand alone, with no text after it: '$line'. Copy this form: 'Registre:' alone on its line, then one line per id below it, such as '- AB-12 : closed' (closed, opened or unchanged); or 'Registre: none' alone when the pull request touches no backlog line"
+          return 1 ;;
+      esac
+      continue
+    fi
+    case "$line" in "-" | "- "*) ;; *) break ;; esac
+    if ! [[ $line =~ ^-\ ([A-Za-z0-9][A-Za-z0-9._-]*)\ :\ (close|closed|ouverte|opened|open|inchangée|unchanged|updated)($|[[:space:]]+(.+))$ ]]; then
+      say "unreadable line of the 'Registre:' block: '$line' (expected '- <ID> : closed | opened | unchanged', a detail after a space allowed in a private repository)"
+      return 1
+    fi
+    id=${BASH_REMATCH[1]} verdict=${BASH_REMATCH[2]} detail=${BASH_REMATCH[4]}
+    [ -z "$detail" ] || [ -n "$vis" ] || vis=$(repo_visibility)
+    if [ -n "$detail" ] && [ "$vis" != private ]; then
+      say "public repository (or visibility unknown): the 'Registre:' block holds ids only, no detail after the verdict: '$line'"
+      return 1
+    fi
+    case " $named " in *" $id "*) say "$id is named twice in the 'Registre:' block"; return 1 ;; esac
+    named="$named $id"
+    seen=$((seen + 1))
+    case "$verdict" in close | closed) ids="$ids $id" ;; esac
+  done <<<"$body"
+  if [ $in -eq 1 ] && [ $seen -eq 0 ]; then say "the 'Registre:' block is empty"; return 1; fi
+  if [ $in -eq 0 ] && [ "$need" = delivers ]; then
+    say "a pull request that changes a delivered path names its backlog lines: add a 'Registre:' block to its body"
+    return 1
+  fi
+  printf '%s\n' "${ids# }"
+}
+
+# The repository's visibility, for a detail after a verdict; unreadable or empty: "unknown", checked as public (fail
+# closed).
+repo_visibility() {
+  local v
+  v=$(api "repos/$repo" --jq .visibility 2>/dev/null) || v=""
+  printf '%s\n' "${v:-unknown}"
+}
+
+# The form of a public pull request's body (the header, "Language"). $1: the body, $2: the author's type on GitHub.
+# Prints what is missing and fails.
+body_form() {
+  local vis lang top key english missing=""
+  [ "$2" = Bot ] && return 0
+  vis=$(repo_visibility)
+  [ "$vis" = private ] && return 0   # unknown or other visibility: checked as public (fail closed)
+  top=$(git rev-parse --show-toplevel)
+  lang=$(sed -nE '/^Language case:/{s/^Language case:[[:space:]]*//; s/[[:space:]]+$//; s/^$/(empty)/; p;}' "$top/CLAUDE.md" 2>/dev/null) || lang=""
+  case "$lang" in
+    francophone) return 0 ;;
+    international | "") ;;   # no declaration: international
+    *) say "CLAUDE.md: 'Language case:' must be 'international' or 'francophone', once, got: $lang"; return 1 ;;
+  esac
+  english=$(awk '/^## Détail \(français\)[[:space:]]*$/ {exit} {print}' <<<"$1")
+  for key in What Why Unchanged Risk; do
+    grep -qE "^$key:[[:space:]]*[^[:space:]]" <<<"$english" || missing="$missing '$key:'"
+  done
+  grep -qE '^## Détail \(français\)[[:space:]]*$' <<<"$1" || missing="$missing '## Détail (français)'"
+  [ -z "$missing" ] && return 0
+  say "public repository (or visibility unknown): the body lacks$missing. It opens on four English lines that are not empty, 'What: ...', 'Why: ...', 'Unchanged: ...' (permissions, secrets, triggers and workflows left alone, or what is added) and 'Risk: ...', then a section '## Détail (français)' with the detail and the handover blocks"
+  return 1
+}
+
+# Ids that the body closes and that this repository's backlog does not hold: their lines live in another repository.
+elsewhere() {
+  local id out="" top
+  top=$(git rev-parse --show-toplevel)
+  for id in $1; do
+    grep -qsE "^\| *${id//./\\.} *\|" "$top/dev/AVANCEMENT.md" "$top/dev/AVANCEMENT-clos.md" || out="$out $id"
+  done
+  printf '%s\n' "${out# }"
+}
+
+# Before anything else: the body names its backlog lines in a block that reads.
+git fetch --quiet origin "$base"
+need=""
+[ -n "$(git diff --no-renames --name-only FETCH_HEAD...HEAD | delivered)" ] && need=delivers
+closes=$(registre_ids "$(jq -r '.body // ""' <<<"$info" | tr -d '\r')" "$need") ||
+  die "pull request #$n: fix the 'Registre:' block of its body, then run again"
+body_form "$(jq -r '.body // ""' <<<"$info" | tr -d '\r')" "$(jq -r '.user.type // ""' <<<"$info")" ||
+  die "pull request #$n: fix its body, then run again"
 deadline() { echo $(( $(date +%s) + PRET_TIMEOUT )); }
 over() { [ "$(date +%s)" -ge "$1" ]; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
@@ -88,6 +208,62 @@ to_draft() {
     say "could not turn pull request #$n back into a draft: do it by hand"
 }
 stop() { to_draft; die "$1" "$2"; }
+
+# Private names (public repositories only): the entries of private-names.txt, one per line, from every clone next to
+# this one whose origin is a repository of the owner and whose default branch tracks the file, fetched first.
+names_fetch() {
+  local t
+  if command -v timeout >/dev/null; then t=(timeout 20); else t=(); fi
+  GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND=${GIT_SSH_COMMAND:-ssh -o BatchMode=yes} ${t[@]+"${t[@]}"} \
+    git -C "$1" fetch --quiet origin 2>/dev/null
+}
+names_ref() { git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main; }
+names_list() {
+  if [ -n "${PRET_NAMES:-}" ] && [ "${PRET_TEST:-}" = 1 ]; then cat "$PRET_NAMES"; return; fi
+  local top d url clones=() holders=() LC_ALL=C
+  top=$(git rev-parse --show-toplevel)
+  for d in "$top"/../*/; do
+    d=${d%/}
+    [ "$(cd "$d" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$d" && pwd -P)" ] || continue
+    url=$(git -C "$d" config --get remote.origin.url 2>/dev/null) || continue
+    [[ $url =~ [/:]$owner/[^/]+$ ]] || continue
+    clones+=("$d")
+    git -C "$d" cat-file -e "$(names_ref "$d"):private-names.txt" 2>/dev/null && holders+=("$d")
+  done
+  if [ ${#holders[@]} -gt 0 ]; then
+    for d in "${holders[@]}"; do names_fetch "$d" || say "could not fetch $d: reading what was last fetched"; done
+  else
+    for d in ${clones[@]+"${clones[@]}"}; do
+      names_fetch "$d" || true
+      git -C "$d" cat-file -e "$(names_ref "$d"):private-names.txt" 2>/dev/null && holders+=("$d")
+    done
+  fi
+  [ ${#holders[@]} -gt 0 ] || return 1
+  for d in "${holders[@]}"; do git -C "$d" cat-file blob "$(names_ref "$d"):private-names.txt" 2>/dev/null; echo; done
+}
+
+# Entry numbers found in a text (stdin) for the list given as $1: jq/Oniguruma, the same rules as the other readers
+# (no look-behind: Oniguruma refuses one that ignores case).
+names_found() {
+  jq -Rrs --arg list "$1" '. as $t
+    | [$list | split("\n")[] | gsub("^\\s+|\\s+$"; "") | select(. != "" and (startswith("#") | not))
+       | if startswith("=") then {t: (.[1:] | gsub("^\\s+"; "")), f: ""} else {t: ., f: "i"} end | select(.t != "")]
+    | to_entries
+    | map(select(.value as $e | ($e.t | gsub("(?<c>[.*+?^${}()|\\[\\]\\\\/-])"; "\\\(.c)")) as $x
+        | $t | test("(?:^|[^\\p{L}\\p{N}_])" + $x + "(?:$|[^\\p{L}\\p{N}_])"; $e.f)) | .key + 1)
+    | map(tostring) | join(" ")'
+}
+
+check_names() {
+  local vis list found
+  vis=$(api "repos/$repo" --jq .visibility) || stop "cannot read the visibility of $repo: not merged" 1
+  [ "$vis" = private ] && return 0   # unknown or other visibility: checked as public (fail closed)
+  list=$(names_list) || stop "public repository and no private-names list found next to this clone: clone the owner's repository that holds private-names.txt next to it, then run this script again" 1
+  found=$(printf '%s' "$1" | names_found "$list") || stop "cannot compare the title with the private-names list: not merged" 1
+  [ -z "$found" ] || stop "the title of pull request #$n holds private-names entry $found: edit it, then run this script again" 1
+  found=$(printf '%s' "$2" | names_found "$list") || stop "cannot compare the body with the private-names list: not merged" 1
+  [ -z "$found" ] || stop "the body of pull request #$n holds private-names entry $found: edit it, then run this script again" 1
+}
 
 # 1. One ready pull request written by a person at a time.
 wait_turn() {
@@ -168,6 +344,33 @@ push_ready() {
 
 runs() { api "repos/$repo/commits/$head/check-runs?per_page=100"; }
 
+# The approval link of the pull request at its head, from the `page` the guard reads (garde/approvers.json on the
+# default branch of PRET_GARDE), posted once on the pull request so that the owner finds it there; the comment holds
+# no approval line. Sets `link` (empty when the page or the repository id cannot be read); never stops the script.
+link="" posted=""
+approval_link() {
+  local page rid seen full
+  posted=""
+  page=$(api "repos/$PRET_GARDE/contents/garde/approvers.json" |
+         jq -r '.content | gsub("\\s"; "") | @base64d | fromjson | .page // ""' 2>/dev/null) || page=""
+  [[ $page =~ ^https://[a-z0-9.-]+/[A-Za-z0-9._~/-]*$ ]] || { say "no approval page readable in $PRET_GARDE"; return 0; }
+  # the canonical name and id, as the lock reads them from the event (a renamed repository keeps its old remote URL)
+  read -r full rid < <(api "repos/$repo" | jq -r '"\(.full_name // "") \(.id // "")"' 2>/dev/null) || { full=""; rid=""; }
+  [[ $rid =~ ^[1-9][0-9]*$ ]] && [[ $full =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || { say "cannot read the name and id of $repo"; return 0; }
+  link="$page#v=1&repo=$full&rid=$rid&pr=$n&sha=$head"
+  seen=$(api "repos/$repo/issues/$n/comments?per_page=100" --paginate |
+         jq -s --arg l "$link" '[.[][] | select((.body // "") | contains($l))] | length' 2>/dev/null) || seen=""
+  if [ "$seen" = 0 ]; then
+    if api -X POST "repos/$repo/issues/$n/comments" -f body="The guard's lock waits for the owner's signature of this pull request at head \`$head\`. Approval link: $link" >/dev/null; then
+      posted=1
+    else say "could not post the approval link on pull request #$n"; fi
+  elif [ "${seen:-0}" -gt 0 ] 2>/dev/null; then
+    posted=1
+  elif [ -z "$seen" ]; then
+    say "cannot read the comments of pull request #$n: approval link not posted"
+  fi
+}
+
 # 5. The judge waits for a ready pull request and does not start again by itself: a judge of this head that started
 # before this run marked it ready, and did not pass, runs again once its workflow run is over.
 stale=""
@@ -198,7 +401,7 @@ rerun_judge() {
 
 # 6. Every check of the head, the required ones present, then the merge at that head.
 wait_checks() {
-  local until data pending failed state missing name
+  local until data wf pending failed state missing name
   until=$(deadline)
   sleep "$PRET_SETTLE" # checks of a new head take a few seconds to appear
   while :; do
@@ -206,28 +409,51 @@ wait_checks() {
     # The combined status is "pending" when the commit has no status at all.
     state=$(api "repos/$repo/commits/$head/status" | jq -r 'if .total_count == 0 then "success" else .state end') ||
       die "cannot read the statuses of $head"
+    # The list keeps the latest run of each name per check suite, and every workflow run of the head is a suite of its
+    # own: a check that failed on purpose while the pull request was a draft stays listed next to its later run, and a
+    # job that waits for others is listed only once they end. Only the latest run of each workflow counts (per file and
+    # event: the same name in another workflow is another check); while it runs, it counts as pending, even before its
+    # jobs are listed. A check of another app counts by its latest run per name. A later run that skips a job stands
+    # for it (skipped counts as passed, as for the required checks of GitHub). The workflow runs are read after the
+    # check runs, so that a run that starts in between is seen running. A latest run that ended without listing any job
+    # (cancelled while queued, startup failure) counts by its own conclusion. A later run of the same workflow and
+    # event that skips every job also hides an earlier failure of a job of another name.
+    wf=$(api "repos/$repo/actions/runs?head_sha=$head&per_page=100" |
+         jq -c '[.workflow_runs[] | {s: .check_suite_id, k: "\(.path) \(.event)", w: .path, c: .conclusion,
+                                     done: (.status == "completed")}]') ||
+      die "cannot read the workflow runs of $head"
+    data=$(jq --argjson wf "$wf" '($wf | group_by(.k) | map(max_by(.s))) as $latest
+             | ($wf | map({key: (.s | tostring), value: .k}) | from_entries) as $key
+             | ($latest | map({key: (.s | tostring), value: true}) | from_entries) as $current
+             | .check_runs |= (map(((.check_suite.id // 0) | tostring) as $s | select($key[$s] == null or $current[$s]))
+                 | group_by([.app.id // 0, ($key[(.check_suite.id // 0) | tostring] // ""), .name])
+                 | map(max_by([.check_suite.id // 0, .id])))
+             | ([.check_runs[] | (.check_suite.id // 0) | tostring] | unique) as $listed
+             | .check_runs += [$latest[] | select(.done and ((.s | tostring) | IN($listed[]) | not)
+                 and (.c | IN("success", "skipped", "neutral") | not))
+                 | {name: "\(.w) (\(.c // "no conclusion"))", status: "completed", conclusion: (.c // "failure"),
+                    check_suite: {id: .s}, id: 0}]
+             | .running = ([$latest[] | select(.done | not)] | length)' <<<"$data")
     # Stale runs: a judge this run reran, and a required check skipped before this run marked the pull request ready
     # (a check that skips drafts runs again once it is ready; a skipped required check would count as passed). A stale
-    # run counts as pending until another run of its name appears, and then no longer counts at all.
+    # run counts as pending until a newer run of its check replaces it.
     data=$(jq --arg s "$stale" --arg t "$ready_at" --arg req "$PRET_REQUIRED" '($s | split(" ") | map(select(. != ""))) as $old
-             | ($req | split(" ") | map(select(. != ""))) as $names | .check_runs as $all
-             | .check_runs = [$all[] | . as $r
-                 | (((.id | tostring) | IN($old[])) or ($t != "" and .conclusion == "skipped" and .started_at < $t
-                    and (.name | IN($names[])))) as $st
-                 | ([$all[] | select(.name == $r.name and .id != $r.id)] | length > 0) as $replaced
-                 | select(($st and $replaced) | not) | .stale = ($st and ($replaced | not))]' <<<"$data")
+             | ($req | split(" ") | map(select(. != ""))) as $names
+             | .check_runs |= map(.stale = (((.id | tostring) | IN($old[])) or ($t != "" and .conclusion == "skipped"
+                 and .started_at < $t and (.name | IN($names[])))))' <<<"$data")
     missing=""
     for name in $PRET_REQUIRED; do
       jq -e --arg x "$name" 'any(.check_runs[]; .name == $x)' <<<"$data" >/dev/null || missing="$missing $name"
     done
-    pending=$(jq -r '[.check_runs[] | select(.status != "completed" or .stale)] | length' <<<"$data")
+    pending=$(jq -r '([.check_runs[] | select(.status != "completed" or .stale)] | length) + .running' <<<"$data")
     failed=$(jq -r '[.check_runs[] | select(.status == "completed" and (.stale | not)
                   and (.conclusion | IN("success", "skipped", "neutral") | not)) | .name] | unique | join(" ")' <<<"$data")
     if [ -n "$failed" ] && [ "$failed" != verrou ]; then stop "failed: $failed" 4; fi
     if [ "$state" = failure ] || [ "$state" = error ]; then stop "a commit status failed" 4; fi
     if [ -z "$missing" ] && [ "$pending" = 0 ] && [ "$state" != pending ]; then
       if [ "$failed" = verrou ]; then
-        stop "pull request #$n is sensitive: show the owner the guard's summary and, once the organization's approval page is set, the approval link for head $head; post the signed line the owner sends back, unchanged (or let the owner comment 'Owner-approval: $head' on GitHub), rerun the job verrou once the guard's run is finished, and run this script again" 3
+        approval_link
+        stop "pull request #$n is sensitive: show the owner the guard's summary and the approval link for head $head${link:+ ($link${posted:+, posted on the pull request})}; post the signed line the owner sends back, unchanged (there is no typed fallback), rerun the job verrou once the guard's run is finished, and run this script again" 3
       fi
       return 0
     fi
@@ -242,9 +468,22 @@ for round in 1 2 3; do
   push_ready
   rerun_judge
   wait_checks
+  # The commit message is the pull request's body, read now (it may have been edited while the checks ran): without
+  # it, GitHub writes the default its repository setting names, hard-wrapped (the body's handover blocks no longer
+  # read); an empty body leaves that default.
+  info=$(pr) || die "cannot read pull request #$n"
+  body=$(jq -r '.body // ""' <<<"$info" | tr -d '\r')
+  closes=$(registre_ids "$body" "$need") || stop "pull request #$n: its body changed and its 'Registre:' block no longer reads" 1
+  body_form "$body" "$(jq -r '.user.type // ""' <<<"$info")" || stop "pull request #$n: its body changed and lost its form" 1
+  title=$(jq -r .title <<<"$info")
+  check_names "$title" "$body"
+  message=()
+  if [ -n "$body" ]; then message=(-f "commit_message=$body"); fi
   if out=$(api -X PUT "repos/$repo/pulls/$n/merge" -f merge_method=squash -f sha="$head" \
-             -f commit_title="$title (#$n)" 2>&1); then
+             -f commit_title="$title (#$n)" ${message[@]+"${message[@]}"} 2>&1); then
     say "merged #$n: $(jq -r .sha <<<"$out" 2>/dev/null || echo "$out")"
+    away=$(elsewhere "$closes")
+    [ -z "$away" ] || say "closed here but kept in another repository's backlog: $away; run passation.sh --fermer in that repository now"
     exit 0
   fi
   # Another round only when the base or the head moved under the merge; any other refusal is for a person to read.
