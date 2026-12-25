@@ -17,7 +17,8 @@ Seule liste de ce qui reste à faire, à vérifier, à décider ou à surveiller
 | `tools/` | source : `changie.sh` (changie épinglé), `pret.sh` (PR prête, version, fusion) et `pret.conf` (chemins non livrés, contrôles attendus), copies du kit commun |
 | `.claude/settings.json` | source : interdits de l'agent en local (lecture des `.env`, poussée forcée), copie du kit |
 | `.github/workflows/` | source : contrôle exigé (`check.yml` : contrôle commun, version, simulateur), publication des versions (`release.yml` : script construit sans droit, puis étiquette et version GitHub par le workflow commun) et veille du jeu en ligne (`watch.yml`) |
-| `passation.conf` | source : configuration des outils de passation (`dev/outils/`, copies de la skill outils-versionnement installées à chaque reprise, ignorées par git) |
+| `passation.conf` | source : configuration des outils de passation (`dev/outils/`, copies de la skill outils-versionnement installées à chaque reprise, ignorées par git, sauf le crochet) |
+| `dev/outils/hooks/pre-commit` | source : crochet anti-secret avant commit, copie de la skill outils-versionnement ; de nouveau suivi depuis le 25/12/2026, pour qu'un clone armé une fois le reste |
 | `dev/AVANCEMENT-clos.md` | archive : lignes closes du registre |
 | `dev/lots/` | détail : cahiers des lots |
 | `dev/etudes/` | détail : études (ressources du jeu, bots existants) |
