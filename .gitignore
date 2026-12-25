@@ -2,7 +2,8 @@ node_modules/
 game/*.html
 game/*.js
 sim/best-*.json
-dev/outils/
+dev/outils/*
+!dev/outils/hooks/
 .DS_Store
 .env
 .env.*
