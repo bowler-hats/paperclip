@@ -14,11 +14,11 @@ on:
 permissions: {}
 jobs:
   common:
-    uses: bowler-hats/.github/.github/workflows/common-check.yml@2ff8c34be34380fa53a81b50a1a45c88465cec3a # v0.2.1
+    uses: bowler-hats/.github/.github/workflows/common-check.yml@ea94eec44ea2c02b9211058beae9e82b0d0112c4 # v0.12.3
     permissions:
       contents: read
   version:
-    uses: bowler-hats/.github/.github/workflows/version-check.yml@2ff8c34be34380fa53a81b50a1a45c88465cec3a # v0.2.1
+    uses: bowler-hats/.github/.github/workflows/version-check.yml@ea94eec44ea2c02b9211058beae9e82b0d0112c4 # v0.12.3
     permissions:
       contents: read
   simulator:
